@@ -2,21 +2,28 @@
 # Lists the workflows that are currently failing for each repository read from
 # stdin. Repositories may be given as OWNER/REPO or as clone URLs (https or
 # ssh); anything else on the line is normalised down to OWNER/REPO, so the
-# output of github-list-repos can be piped straight in.
+# output of github-list-repos can be piped straight in. A line may also be a
+# branch URL (https://github.com/OWNER/REPO/tree/BRANCH, with the branch name
+# percent-encoded), which restricts that repo to that branch, so the output of
+# github-protected-branches can be piped straight in too.
 #
 # For every active workflow in a repo, the most recent completed run (optionally
-# restricted to a branch with --branch) is inspected and the workflow is
-# reported when that run concluded in failure, timed_out or startup_failure --
-# i.e. the workflow is broken right now, not merely broken at some point in the
-# past. Pass --workflow to report only selected workflows, matched by name,
-# filename or numeric id; repeat it to select more than one. Output is one
-# tab-separated line per failing workflow:
-#   OWNER/REPO<TAB>WORKFLOW<TAB>CONCLUSION<TAB>RUN_URL
+# restricted to a branch with --branch, which a branch URL overrides) is
+# inspected and the workflow is reported when that run concluded in failure,
+# timed_out or startup_failure -- i.e. the workflow is broken right now, not
+# merely broken at some point in the past. Cancelled and skipped runs are
+# passed over, since they say nothing about whether the workflow works, and so
+# are runs of pull requests from forks, whose head branch merely shares the
+# name. Archived and disabled repos are skipped. Pass --workflow to report only
+# selected workflows, matched by name, filename or numeric id; repeat it to
+# select more than one. Output is one tab-separated line per failing workflow:
+#   OWNER/REPO<TAB>BRANCH<TAB>WORKFLOW<TAB>CONCLUSION<TAB>RUN_URL
 # Progress and errors go to stderr, so stdout stays a clean, parseable list.
 # The exit status is the number of repos that could not be inspected (capped at
 # 255), so 0 means every repo was checked cleanly.
 # Usage: github-list-repos <user> ... | github-list-failing-workflows [--branch <name>] [--workflow <name> ...]
 # Example: github-list-repos me | github-list-failing-workflows --branch main --workflow "Lint Code Base"
+# Example: github-list-repos me | github-protected-branches | github-list-failing-workflows
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -78,19 +85,26 @@ if [ "$#" -gt 0 ]; then
 	exit 2
 fi
 
-# Query for the workflow-runs endpoint: we only ever want the single most recent
-# completed run, optionally restricted to one branch. The fields are passed as
-# gh -f flags (with an explicit GET, since -f would otherwise switch gh to POST)
-# so gh URL-encodes them into the query string for us.
-runs_args=(-X GET -f status=completed -f per_page=1)
-[ -n "${branch}" ] && runs_args+=(-f "branch=${branch}")
+# Query for the workflow-runs endpoint: we want the most recent completed runs,
+# restricted to one branch by process_repo when one is given. A page of 20 is
+# enough to see past the cancelled, skipped and fork runs that are passed over.
+# The fields are passed as gh -f flags (with an explicit GET, since -f would
+# otherwise switch gh to POST) so gh URL-encodes them into the query string for
+# us.
+runs_args=(-X GET -f status=completed -f per_page=20)
 
-# Given the latest completed run, emit "<conclusion>\t<url>" only when it failed.
-# A workflow with no matching run yields an empty (null) .workflow_runs[0], which
-# the select drops without error, so healthy workflows produce nothing.
-failing_jq='.workflow_runs[0]
+# Given the latest completed runs of one workflow, emit
+# "<branch>\t<conclusion>\t<url>" only when the latest relevant one failed. Runs
+# that were cancelled or skipped, or that come from another repository (a fork's
+# pull request whose head branch shares the name), are not relevant. A workflow
+# with no relevant run yields an empty (null) first element, which the select
+# drops without error, so healthy workflows produce nothing.
+# shellcheck disable=SC2016  # $repo is a jq variable, passed with --arg
+failing_jq='[.workflow_runs[]
+		| select((.head_repository.full_name | ascii_downcase) == ($repo | ascii_downcase))
+		| select(.conclusion != "cancelled" and .conclusion != "skipped")][0]
 	| select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure")
-	| "\(.conclusion)\t\(.html_url)"'
+	| "\(.head_branch)\t\(.conclusion)\t\(.html_url)"'
 
 # Whether a workflow is selected by the --workflow filters. With no filters,
 # every workflow is selected; otherwise a workflow matches when a filter value
@@ -107,13 +121,23 @@ wanted_workflow() {
 	return 1
 }
 
-# Report every currently-failing workflow in one repo. Each gh call runs with
-# </dev/null so it never consumes the repo list on stdin. A failure listing the
-# repo's workflows skips the whole repo (returns 1); a failure reading one
-# workflow's runs skips that workflow but still checks the rest.
+# Report every currently-failing workflow in one repo ($1), optionally restricted
+# to one branch ($2). Each gh call runs with </dev/null so it never consumes the
+# repo list on stdin. A failure querying the repo or listing its workflows skips
+# the whole repo (returns 1); a failure reading one workflow's runs skips that
+# workflow but still checks the rest.
 process_repo() {
-	local repo="$1"
-	local workflows wf_id name path result conclusion url failed=0
+	local repo="$1" repo_branch="$2"
+	local inactive workflows wf_id name path result run_branch conclusion url failed=0
+	local args=("${runs_args[@]}")
+	[ -z "${repo_branch}" ] || args+=(-f "branch=${repo_branch}")
+
+	if ! inactive="$(gh api "repos/${repo}" --jq '.archived or .disabled' \
+		</dev/null 2>/dev/null)"; then
+		err "could not query ${repo}, skipping"
+		return 1
+	fi
+	[ "${inactive}" = false ] || return 0
 
 	if ! workflows="$(gh api "repos/${repo}/actions/workflows" --paginate \
 		--jq '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)\t\(.path)"' \
@@ -130,14 +154,15 @@ process_repo() {
 		# API call on this workflow's runs.
 		wanted_workflow "${wf_id}" "${name}" "${path##*/}" || continue
 		if ! result="$(gh api "repos/${repo}/actions/workflows/${wf_id}/runs" \
-			"${runs_args[@]}" --jq "${failing_jq}" </dev/null 2>/dev/null)"; then
+			"${args[@]}" </dev/null 2>/dev/null |
+			jq -r --arg repo "${repo}" "${failing_jq}")"; then
 			err "could not read runs for ${repo} workflow '${name}', skipping"
 			failed=1
 			continue
 		fi
 		[ -n "${result}" ] || continue
-		IFS=$'\t' read -r conclusion url <<<"${result}"
-		printf '%s\t%s\t%s\t%s\n' "${repo}" "${name}" "${conclusion}" "${url}"
+		IFS=$'\t' read -r run_branch conclusion url <<<"${result}"
+		printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${run_branch}" "${name}" "${conclusion}" "${url}"
 	done <<<"${workflows}"
 
 	return "${failed}"
@@ -150,13 +175,23 @@ errors=0
 while IFS= read -r line; do
 	[ -n "${line}" ] || continue
 	# Normalise clone URLs (https or ssh) down to OWNER/REPO; leave OWNER/REPO as-is.
-	repo="${line%.git}"
+	# A branch URL keeps its ".git" suffix, if any, as part of the branch name.
+	repo="${line}"
+	[[ "${repo}" == */tree/* ]] || repo="${repo%.git}"
 	repo="${repo#https://github.com/}"
 	repo="${repo#http://github.com/}"
 	repo="${repo#ssh://git@github.com/}"
 	repo="${repo#git@github.com:}"
+	# A branch URL (OWNER/REPO/tree/BRANCH by now) restricts the repo to that
+	# branch, overriding --branch. The branch name is percent-decoded.
+	repo_branch="${branch}"
+	if [[ "${repo}" =~ ^([^/]+/[^/]+)/tree/(.+)$ ]]; then
+		repo="${BASH_REMATCH[1]}"
+		repo_branch="${BASH_REMATCH[2]}"
+		repo_branch="$(printf '%b' "${repo_branch//%/\\x}")"
+	fi
 
-	if ! process_repo "${repo}"; then
+	if ! process_repo "${repo}" "${repo_branch}"; then
 		errors=$((errors + 1))
 	fi
 done
