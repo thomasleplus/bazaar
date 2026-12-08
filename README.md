@@ -255,10 +255,16 @@ Requires the GitHub CLI (`gh`) to be installed and authenticated.
 ## [github-list-failing-workflows](github-list-failing-workflows)
 
 Lists the currently failing workflows for each repository read from standard input. Repositories may be given as `owner/repo` or as clone URLs, so the output of `github-list-repos` pipes straight in.
-For each active workflow, the most recent completed run (optionally restricted with `--branch`) is reported when it concluded in `failure`, `timed_out`, or `startup_failure`. Output is one tab-separated line per failing workflow: `owner/repo`, workflow name, conclusion, and run URL.
+For each active workflow, the most recent completed run (optionally restricted with `--branch`) is reported when it concluded in `failure`, `timed_out`, or `startup_failure`. Cancelled and skipped runs are passed over, since they say nothing about whether the workflow works, and so are runs of pull requests from forks whose head branch merely shares the name. Archived and disabled repositories are skipped. Output is one tab-separated line per failing workflow: `owner/repo`, branch, workflow name, conclusion, and run URL.
 
 ```shell
 github-list-repos thomasleplus garcialeplus wotlocom | github-list-failing-workflows --branch main
+```
+
+A line may also be a branch URL such as `https://github.com/leplusorg/docker-latex/tree/alpine`, which restricts that repository to that branch (overriding `--branch`), so the output of `github-protected-branches` pipes straight in to check every protected branch:
+
+```shell
+github-list-repos thomasleplus garcialeplus wotlocom | github-protected-branches | github-list-failing-workflows
 ```
 
 Use `--workflow` to report only selected workflows, matched by name, filename, or numeric ID; repeat the option to select more than one:
@@ -323,6 +329,18 @@ However the run ends, including a `Ctrl-C` part way through a long batch, it clo
 > `--admin` bypasses branch protection and merges pull requests whose required checks have not passed. It is a last resort, reached only after every cheaper step has failed to unblock the pull request.
 
 Approvals for protected deployment environments are deliberately left alone: approving a production deployment on your behalf is a bigger step than any merge, so those pull requests are reported as blocked instead.
+
+Requires the GitHub CLI (`gh`) to be installed and authenticated.
+
+## [github-protected-branches](github-protected-branches)
+
+Lists the protected branches, whether protected by branch protection rules or by rulesets, of each repository read from standard input. Repositories may be given as `owner/repo` or as clone URLs, so the output of `github-list-repos` pipes straight in.
+
+```shell
+github-list-repos thomasleplus | github-protected-branches
+```
+
+Output is one branch URL per line, such as `https://github.com/leplusorg/docker-latex/tree/alpine`, with each `/`-separated segment of the branch name percent-encoded, ready to be piped into `github-list-failing-workflows`.
 
 Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
