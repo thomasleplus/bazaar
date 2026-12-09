@@ -250,6 +250,8 @@ Creates a standardized set of Conventional Commits labels in GitHub repositories
 github-create-labels owner/repo1 owner/repo2
 ```
 
+Pass `-h` or `--help` to print the full usage.
+
 Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
 ## [github-list-failing-workflows](github-list-failing-workflows)
@@ -261,10 +263,10 @@ For each active workflow, the most recent completed run (optionally restricted w
 github-list-repos thomasleplus garcialeplus wotlocom | github-list-failing-workflows --branch main
 ```
 
-A line may also be a branch URL such as `https://github.com/leplusorg/docker-latex/tree/alpine`, which restricts that repository to that branch (overriding `--branch`), so the output of `github-protected-branches` pipes straight in to check every protected branch:
+A line may also be a branch URL such as `https://github.com/leplusorg/docker-latex/tree/alpine`, which restricts that repository to that branch (overriding `--branch`), so the output of `github-list-protected-branches` pipes straight in to check every protected branch:
 
 ```shell
-github-list-repos thomasleplus garcialeplus wotlocom | github-protected-branches | github-list-failing-workflows
+github-list-repos thomasleplus garcialeplus wotlocom | github-list-protected-branches | github-list-failing-workflows
 ```
 
 Use `--workflow` to report only selected workflows, matched by name, filename, or numeric ID; repeat the option to select more than one:
@@ -272,6 +274,22 @@ Use `--workflow` to report only selected workflows, matched by name, filename, o
 ```shell
 github-list-repos thomasleplus | github-list-failing-workflows --branch main --workflow "Lint Code Base" --workflow codeql-analysis.yml
 ```
+
+Pass `-h` or `--help` to print the full usage.
+
+Requires the GitHub CLI (`gh`) to be installed and authenticated.
+
+## [github-list-protected-branches](github-list-protected-branches)
+
+Lists the protected branches, whether protected by branch protection rules or by rulesets, of each repository read from standard input. Repositories may be given as `owner/repo` or as clone URLs, so the output of `github-list-repos` pipes straight in.
+
+```shell
+github-list-repos thomasleplus | github-list-protected-branches
+```
+
+Output is one branch URL per line, such as `https://github.com/leplusorg/docker-latex/tree/alpine`, with each `/`-separated segment of the branch name percent-encoded, ready to be piped into `github-list-failing-workflows`.
+
+Pass `-h` or `--help` to print the full usage.
 
 Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
@@ -284,6 +302,8 @@ github-list-repos thomasleplus | github-list-prs thomasleplus 'dependabot[bot]'
 ```
 
 Output is one URL per line, ready to be piped into `github-merge-prs`.
+
+Pass `-h` or `--help` to print the full usage.
 
 Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
@@ -300,6 +320,10 @@ Output can be piped to other commands for bulk operations:
 ```shell
 github-list-repos myusername | xargs -n1 git clone
 ```
+
+Pass `-h` or `--help` to print the full usage.
+
+Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
 ## [github-merge-prs](github-merge-prs)
 
@@ -330,17 +354,7 @@ However the run ends, including a `Ctrl-C` part way through a long batch, it clo
 
 Approvals for protected deployment environments are deliberately left alone: approving a production deployment on your behalf is a bigger step than any merge, so those pull requests are reported as blocked instead.
 
-Requires the GitHub CLI (`gh`) to be installed and authenticated.
-
-## [github-protected-branches](github-protected-branches)
-
-Lists the protected branches, whether protected by branch protection rules or by rulesets, of each repository read from standard input. Repositories may be given as `owner/repo` or as clone URLs, so the output of `github-list-repos` pipes straight in.
-
-```shell
-github-list-repos thomasleplus | github-protected-branches
-```
-
-Output is one branch URL per line, such as `https://github.com/leplusorg/docker-latex/tree/alpine`, with each `/`-separated segment of the branch name percent-encoded, ready to be piped into `github-list-failing-workflows`.
+Pass `-h` or `--help` to print the full usage.
 
 Requires the GitHub CLI (`gh`) to be installed and authenticated.
 
