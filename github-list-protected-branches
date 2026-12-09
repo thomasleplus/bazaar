@@ -12,8 +12,8 @@
 # list. The exit status is the number of repos whose branches could not be
 # listed (capped at 255), so 0 means every repo was checked cleanly.
 #
-# Usage: github-list-repos <user> ... | github-protected-branches
-# Example: github-list-repos me | github-protected-branches | github-list-failing-workflows
+# Usage: github-list-repos <user> ... | github-list-protected-branches
+# Example: github-list-repos me | github-list-protected-branches | github-list-failing-workflows
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -28,6 +28,17 @@ if [ -z "${NO_COLOR:-}" ] && [ -t 2 ]; then
 	msg_off=$'\033[0m'
 fi
 err() { >&2 echo "${err_col}$*${msg_off}"; }
+
+# Print the comment block at the top of this script, minus the "# " prefixes,
+# as the help text for -h/--help.
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
+case "${1:-}" in
+-h | --help)
+	usage
+	exit 0
+	;;
+esac
 
 if [ "$#" -gt 0 ]; then
 	err "unexpected argument: $1 (repositories are read from stdin)"

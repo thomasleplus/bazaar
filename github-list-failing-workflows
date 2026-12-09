@@ -5,7 +5,7 @@
 # output of github-list-repos can be piped straight in. A line may also be a
 # branch URL (https://github.com/OWNER/REPO/tree/BRANCH, with the branch name
 # percent-encoded), which restricts that repo to that branch, so the output of
-# github-protected-branches can be piped straight in too.
+# github-list-protected-branches can be piped straight in too.
 #
 # For every active workflow in a repo, the most recent completed run (optionally
 # restricted to a branch with --branch, which a branch URL overrides) is
@@ -23,7 +23,7 @@
 # 255), so 0 means every repo was checked cleanly.
 # Usage: github-list-repos <user> ... | github-list-failing-workflows [--branch <name>] [--workflow <name> ...]
 # Example: github-list-repos me | github-list-failing-workflows --branch main --workflow "Lint Code Base"
-# Example: github-list-repos me | github-protected-branches | github-list-failing-workflows
+# Example: github-list-repos me | github-list-protected-branches | github-list-failing-workflows
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -39,6 +39,10 @@ if [ -z "${NO_COLOR:-}" ] && [ -t 2 ]; then
 fi
 err() { >&2 echo "${err_col}$*${msg_off}"; }
 
+# Print the comment block at the top of this script, minus the "# " prefixes,
+# as the help text for -h/--help.
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
 # Parse options. This command takes no positional arguments -- the repositories
 # are read from stdin. --branch/-b restricts to a single branch; --workflow/-w
 # restricts to selected workflows (matched by name, filename or id) and may be
@@ -47,6 +51,10 @@ branch=''
 wanted=()
 while [ "$#" -gt 0 ]; do
 	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
 	--branch=* | -b=*) branch="${1#*=}" ;;
 	--branch | -b)
 		shift

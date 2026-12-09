@@ -5,6 +5,20 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+# Print the comment block at the top of this script, minus the "# " prefixes,
+# as the help text for -h/--help.
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
+# Check for -h/--help before acting on any of the arguments.
+for arg in "$@"; do
+	case "${arg}" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	esac
+done
+
 for repo in "$@"; do
 	gh label create "build" -f -R "${repo}" -d "[Conventional Commits] Changes that affect the build system or external dependencies"
 	gh label create "chore" -f -R "${repo}" -d "[Conventional Commits] Changes that don't fit the other conventional commit types"

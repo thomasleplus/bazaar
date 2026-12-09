@@ -29,12 +29,20 @@ if [ -z "${NO_COLOR:-}" ] && [ -t 2 ]; then
 fi
 err() { >&2 echo "${err_col}$*${msg_off}"; }
 
+# Print the comment block at the top of this script, minus the "# " prefixes,
+# as the help text for -h/--help.
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
 # Every argument is an author login. GitHub usernames never start with "-", so
 # anything that does is a mistake (most likely a github-merge-prs option given
 # to the wrong command) and is rejected rather than silently matching nothing.
 authors=()
 for arg in "$@"; do
 	case "${arg}" in
+	-h | --help)
+		usage
+		exit 0
+		;;
 	-*)
 		err "unknown option: ${arg}"
 		exit 2

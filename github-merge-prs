@@ -31,6 +31,7 @@
 #   --timeout=SECONDS     overall wait budget per PR (default 600)
 #   --idle-timeout=SEC    give up waiting once no check has changed state for
 #                         this long and none is still running (default 120)
+#   -h, --help            print this help and exit
 # Any other argument starting with "-" (e.g. --delete-branch) is forwarded
 # verbatim to `gh pr merge`. Options that take a value must be given as
 # --flag=value. Merges are squashed by default, since that is the only merge
@@ -75,6 +76,10 @@ info() { echo "${info_col}$*${info_off}"; }
 warn() { echo "${warn_col}$*${info_off}"; }
 err() { >&2 echo "${err_col}$*${msg_off}"; }
 
+# Print the comment block at the top of this script, minus the "# " prefixes,
+# as the help text for -h/--help.
+usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
+
 # Split arguments: the script's own options are consumed here and every other
 # option (leading "-") is forwarded to `gh pr merge`. Positional arguments are
 # rejected: the pull requests are read from stdin.
@@ -85,6 +90,10 @@ timeout=600
 idle_timeout=120
 for arg in "$@"; do
 	case "${arg}" in
+	-h | --help)
+		usage
+		exit 0
+		;;
 	--admin) force=true ;;
 	--wait) wait_mode=always ;;
 	--no-wait) wait_mode=never ;;
