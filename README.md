@@ -321,6 +321,12 @@ Output can be piped to other commands for bulk operations:
 github-list-repos myusername | xargs -n1 git clone
 ```
 
+URLs are SSH clone URLs by default; use `--protocol https` to list HTTPS clone URLs instead:
+
+```shell
+github-list-repos --protocol https username1 username2
+```
+
 Pass `-h` or `--help` to print the full usage.
 
 Requires the GitHub CLI (`gh`) to be installed and authenticated.

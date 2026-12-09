@@ -1,28 +1,73 @@
 #!/usr/bin/env bash
 # Lists all Git clone URLs for repositories belonging to specified GitHub users
 # Includes both user repositories and organization repositories the user belongs to
-# Usage: github-list-repos <username1> <username2> ...
+# --protocol/-p selects SSH (the default) or HTTPS clone URLs
+# Usage: github-list-repos [--protocol <ssh|https>] <username1> <username2> ...
 
 set -euo pipefail
 IFS=$'\n\t'
+
+# ANSI colour for stderr, blanked when NO_COLOR is set or stderr is not a
+# terminal, so redirected output stays free of escape sequences (see
+# https://no-color.org/). Only stderr is coloured; stdout is machine-readable
+# data and must never carry escape sequences.
+err_col='' msg_off=''
+if [ -z "${NO_COLOR:-}" ] && [ -t 2 ]; then
+	err_col=$'\033[31m'
+	msg_off=$'\033[0m'
+fi
+err() { >&2 echo "${err_col}$*${msg_off}"; }
 
 # Print the comment block at the top of this script, minus the "# " prefixes,
 # as the help text for -h/--help.
 usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
-# Check for -h/--help before acting on any of the arguments.
-for arg in "$@"; do
-	case "${arg}" in
+# Parse options. --protocol/-p accepts "--protocol value" and
+# "--protocol=value". GitHub usernames never start with "-", so anything else
+# that does is rejected rather than queried as a user.
+protocol=ssh
+users=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
 	-h | --help)
 		usage
 		exit 0
 		;;
+	--protocol=* | -p=*) protocol="${1#*=}" ;;
+	--protocol | -p)
+		shift
+		[ "$#" -gt 0 ] || {
+			err "--protocol requires a value"
+			exit 2
+		}
+		protocol="$1"
+		;;
+	--)
+		shift
+		users+=("$@")
+		break
+		;;
+	-*)
+		err "unknown option: $1"
+		exit 2
+		;;
+	*) users+=("$1") ;;
 	esac
+	shift
 done
 
-for user in "$@"; do
-	gh api "users/${user}/repos" --paginate --jq '.[].ssh_url'
+case "${protocol}" in
+ssh) url_field=ssh_url ;;
+https) url_field=clone_url ;;
+*)
+	err "unknown protocol: ${protocol} (expected ssh or https)"
+	exit 2
+	;;
+esac
+
+for user in "${users[@]+"${users[@]}"}"; do
+	gh api "users/${user}/repos" --paginate --jq ".[].${url_field}"
 	for org in $(gh api "users/${user}/orgs" --paginate --jq '.[].login'); do
-		gh api "orgs/${org}/repos" --paginate --jq '.[].ssh_url'
+		gh api "orgs/${org}/repos" --paginate --jq ".[].${url_field}"
 	done
 done
