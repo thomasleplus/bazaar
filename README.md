@@ -257,7 +257,9 @@ Requires the GitHub CLI (`gh`) to be installed and authenticated.
 ## [github-list-failing-workflows](github-list-failing-workflows)
 
 Lists the currently failing workflows for each repository read from standard input. Repositories may be given as `owner/repo` or as clone URLs, so the output of `github-list-repos` pipes straight in.
-For each active workflow, the most recent completed run (optionally restricted with `--branch`) is reported when it concluded in `failure`, `timed_out`, or `startup_failure`. Cancelled and skipped runs are passed over, since they say nothing about whether the workflow works, and so are runs of pull requests from forks whose head branch merely shares the name. Archived and disabled repositories are skipped. Output is one tab-separated line per failing workflow: `owner/repo`, branch, workflow name, conclusion, and run URL.
+For each active workflow, the most recent completed run (optionally restricted with `--branch`) is reported when it concluded in `failure`, `timed_out`, or `startup_failure`.
+Cancelled and skipped runs are passed over, since they say nothing about whether the workflow works, and so are runs of pull requests from forks whose head branch merely shares the name.
+Archived and disabled repositories are skipped. Output is one tab-separated line per failing workflow: `owner/repo`, branch, workflow name, conclusion, and run URL.
 
 ```shell
 github-list-repos thomasleplus garcialeplus wotlocom | github-list-failing-workflows --branch main
