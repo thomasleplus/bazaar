@@ -9,7 +9,7 @@
 # Each PR escalates through the cheapest steps first and stops as soon
 # as GitHub is willing to merge on its own:
 #   1. triage  -- merge conflicts and drafts are reported and skipped (neither
-#                 gets better by merging harder, not even with --admin); a PR
+#                 gets better by merging harder, not even with --force); a PR
 #                 that is already mergeable is merged straight away.
 #   2. arm     -- enable auto-merge, so whichever later step finally satisfies
 #                 branch protection lets GitHub merge the PR unattended.
@@ -22,12 +22,15 @@
 #   4. approve -- approve Actions runs held for manual approval.
 #   5. review  -- add an approving review when one is required and missing.
 #   6. wait    -- poll until GitHub merges the armed PR (see --timeout).
-#   7. force   -- only with --admin, and only if all of the above fell short,
+#   7. force   -- only with --force, and only if all of the above fell short,
 #                 merge with administrator privileges.
 #
 # Script options (not forwarded to gh):
-#   --admin               allow step 7; also turns waiting on by default
-#   --wait / --no-wait    wait for checks even without --admin, or never wait
+#   --force / --no-force  allow step 7 or not (default: not); --force also turns
+#                         waiting on by default
+#   --admin               shorthand for --force --no-wait
+#   --wait / --no-wait    wait for checks even without --force, or never wait
+#                         (with --force, --no-wait forces without waiting)
 #   --timeout=SECONDS     overall wait budget per PR (default 600)
 #   --idle-timeout=SEC    give up waiting once no check has changed state for
 #                         this long and none is still running (default 120)
@@ -47,7 +50,7 @@
 # demand via 'gh auth refresh -s workflow' (a one-time interactive re-auth).
 #
 # Usage: github-list-prs <author> ... | github-merge-prs [option ...]
-# Example: github-list-repos me | github-list-prs me 'dependabot[bot]' | github-merge-prs --admin
+# Example: github-list-repos me | github-list-prs me 'dependabot[bot]' | github-merge-prs --force
 
 set -euo pipefail
 IFS=$'\n\t'
@@ -94,7 +97,12 @@ for arg in "$@"; do
 		usage
 		exit 0
 		;;
-	--admin) force=true ;;
+	--force) force=true ;;
+	--admin)
+		force=true
+		wait_mode=never
+		;;
+	--no-force) force=false ;;
 	--wait) wait_mode=always ;;
 	--no-wait) wait_mode=never ;;
 	--timeout=*) timeout="${arg#*=}" ;;
@@ -114,7 +122,7 @@ case "${timeout}:${idle_timeout}" in
 	;;
 esac
 
-# Wait only when the answer changes what we do: without --admin there is nothing
+# Wait only when the answer changes what we do: without --force there is nothing
 # left to escalate to, so arming auto-merge is the whole job and GitHub can
 # finish it after we have moved on.
 case "${wait_mode}" in
@@ -335,7 +343,7 @@ wait_for_pr() {
 }
 
 # Take one PR as far towards merged as it can go without forcing, then force it
-# only if --admin was passed. Records exactly one summary line per PR. Returns
+# only if --force was passed. Records exactly one summary line per PR. Returns
 # non-zero only on a genuine failure (a gh call we expected to work did not), so
 # a PR we legitimately left alone doesn't count as an error.
 process_pr() {
@@ -351,7 +359,7 @@ process_pr() {
 	case "${merge_state}" in
 	DIRTY)
 		warn "skipping ${ref}: merge conflicts with the base branch"
-		record skipped "${ref}" "merge conflicts (--admin cannot override these)"
+		record skipped "${ref}" "merge conflicts (--force cannot override these)"
 		return 0
 		;;
 	CLEAN | HAS_HOOKS)
@@ -446,19 +454,22 @@ process_pr() {
 
 	rc=1
 	if [ "${merge_state}" != "CLEAN" ] && [ "${merge_state}" != "HAS_HOOKS" ]; then
-		if ! "${do_wait}"; then
-			if "${armed}"; then
-				warn "  auto-merge armed, leaving it to GitHub"
-				record armed "${ref}" "auto-merge will merge it once checks pass"
-				return 0
-			fi
+		if "${do_wait}"; then
+			info "  waiting for checks (up to ${timeout}s, or ${idle_timeout}s without progress)"
+			rc=0
+			wait_for_pr "${repo}" "${number}" || rc=$?
+		elif "${force}"; then
+			# --force --no-wait: skip the wait and go straight to forcing.
+			rc=7
+		elif "${armed}"; then
+			warn "  auto-merge armed, leaving it to GitHub"
+			record armed "${ref}" "auto-merge will merge it once checks pass"
+			return 0
+		else
 			warn "  still ${merge_state}; not waiting"
 			record blocked "${ref}" "still ${merge_state}, not waiting"
 			return 0
 		fi
-		info "  waiting for checks (up to ${timeout}s, or ${idle_timeout}s without progress)"
-		rc=0
-		wait_for_pr "${repo}" "${number}" || rc=$?
 	fi
 
 	case "${rc}" in
@@ -500,11 +511,12 @@ process_pr() {
 	4) why="required checks configured but no run exists for this commit" ;;
 	5) why="checks stopped progressing while ${merge_state}" ;;
 	6) why="timed out after ${timeout}s while ${merge_state}" ;;
+	7) why="still ${merge_state}, not waiting" ;;
 	*) why="still ${merge_state}" ;;
 	esac
 
 	if ! "${force}"; then
-		warn "  ${why}; not forcing (pass --admin to override)"
+		warn "  ${why}; not forcing (pass --force to override)"
 		if "${armed}" && [ "${rc}" -ne 1 ]; then
 			record armed "${ref}" "${why}; auto-merge still armed"
 		else

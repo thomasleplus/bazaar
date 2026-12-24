@@ -349,16 +349,18 @@ The aim is to get each pull request merged while forcing as little as possible, 
 4. Actions runs held for manual approval are approved.
 5. An approving review is added when one is required and missing.
 6. The run waits for the checks to settle, bounded both by an overall budget and by a no-progress timeout, so workflows that were never triggered cannot stall the batch.
-7. Only with `--admin`, and only if all of the above fell short, the pull request is merged with administrator privileges.
+7. Only with `--force`, and only if all of the above fell short, the pull request is merged with administrator privileges.
 
-Waiting only helps when there is something left to escalate to, so step 6 is skipped unless `--admin` is passed. Use `--wait` to wait anyway, or `--no-wait` never to. `--timeout=SECONDS` sets the overall budget per pull request (default 600), and `--idle-timeout=SECONDS` gives up once no check has changed state for that long and none is still running (default 120).
+Step 7 is off by default. Pass `--force` to allow it or `--no-force` to rule it out; whichever comes last wins, so `--no-force` can override a `--force` set in an alias. `--admin` is shorthand for `--force --no-wait`, forcing without waiting for the workflows to finish.
+
+Waiting only helps when there is something left to escalate to, so step 6 is skipped unless `--force` is passed. Use `--wait` to wait anyway, or `--no-wait` never to; combined with `--force`, `--no-wait` skips straight from step 5 to step 7 without waiting for the workflows to finish. `--timeout=SECONDS` sets the overall budget per pull request (default 600), and `--idle-timeout=SECONDS` gives up once no check has changed state for that long and none is still running (default 120).
 
 Any other option starting with `-` is forwarded to `gh pr merge`, so options such as `--delete-branch` work as usual. Pull requests are squashed by default, since that is the only merge method our repositories allow; pass `--merge` or `--rebase` to override it for a repository that allows them. Options that take a value must be written as `--flag=value`.
 
 However the run ends, including a `Ctrl-C` part way through a long batch, it closes with a summary grouping every pull request by outcome: merged, forced, armed (left for auto-merge to finish), blocked, skipped, and failed.
 
 > [!WARNING]
-> `--admin` bypasses branch protection and merges pull requests whose required checks have not passed. It is a last resort, reached only after every cheaper step has failed to unblock the pull request.
+> `--force` bypasses branch protection and merges pull requests whose required checks have not passed. It is a last resort, reached only after every cheaper step has failed to unblock the pull request.
 
 Approvals for protected deployment environments are deliberately left alone: approving a production deployment on your behalf is a bigger step than any merge, so those pull requests are reported as blocked instead.
 
