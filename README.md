@@ -353,7 +353,8 @@ The aim is to get each pull request merged while forcing as little as possible, 
 
 Step 7 is off by default. Pass `--force` to allow it or `--no-force` to rule it out; whichever comes last wins, so `--no-force` can override a `--force` set in an alias. `--admin` is shorthand for `--force --no-wait`, forcing without waiting for the workflows to finish.
 
-Waiting only helps when there is something left to escalate to, so step 6 is skipped unless `--force` is passed. Use `--wait` to wait anyway, or `--no-wait` never to; combined with `--force`, `--no-wait` skips straight from step 5 to step 7 without waiting for the workflows to finish. `--timeout=SECONDS` sets the overall budget per pull request (default 600), and `--idle-timeout=SECONDS` gives up once no check has changed state for that long and none is still running (default 120).
+Waiting only helps when there is something left to escalate to, so step 6 is skipped unless `--force` is passed. Use `--wait` to wait anyway, or `--no-wait` never to; combined with `--force`, `--no-wait` skips straight from step 5 to step 7 without waiting for the workflows to finish.
+`--timeout=SECONDS` sets the overall budget per pull request (default 600), and `--idle-timeout=SECONDS` gives up once no check has changed state for that long and none is still running (default 120).
 
 Any other option starting with `-` is forwarded to `gh pr merge`, so options such as `--delete-branch` work as usual. Pull requests are squashed by default, since that is the only merge method our repositories allow; pass `--merge` or `--rebase` to override it for a repository that allows them. Options that take a value must be written as `--flag=value`.
 
